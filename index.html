@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Jarvis XOX + Full MI System Control (Safe Bridge)</title>
+<style>
+  :root{--bg:#030313;--panel:#071226;--accent:#00f7ff;--muted:#9bd;}
+  html,body{height:100%;margin:0;background:linear-gradient(180deg,#000 0%, #071029 60%);font-family:Inter,system-ui,Arial;color:#eaf9ff}
+  .wrap{min-height:100%;display:flex;align-items:flex-start;justify-content:center;gap:30px;padding:24px}
+  .left-col{display:flex;flex-direction:column;gap:18px}
+  .robot-card{width:340px;height:540px;background:linear-gradient(180deg,#071226 0%, #04121a 100%);border-radius:26px;box-shadow:0 10px 40px rgba(0,0,0,.6), 0 0 40px rgba(0,247,255,.07) inset;position:relative;padding:22px;display:flex;flex-direction:column;align-items:center}
+  .head{width:180px;height:180px;background:#0a2730;border-radius:26px;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 6px 30px rgba(0,247,255,.06) inset}
+  .eyes{display:flex;gap:22px}
+  .eye{width:40px;height:40px;background:#00292f;border-radius:10px;box-shadow:0 0 18px rgba(0,247,255,.12) inset;display:flex;align-items:center;justify-content:center;position:relative}
+  .eye::after{content:'';width:14px;height:14px;background:#8ff;border-radius:3px;transform:translateY(0);transition:transform .12s linear}
+  .eye.blink::after{transform:translateY(10px);opacity:0}
+  .mouth{width:110px;height:18px;background:linear-gradient(90deg,#004955,#00f7ff);border-radius:6px;margin-top:16px;transform-origin:center;transition:transform .15s linear}
+  .mouth.talk{transform:scaleY(2)}
+  .status{margin-top:12px;font-size:14px;color:var(--muted);text-align:center}
+  .controls{margin-top:12px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+  button.btn{background:transparent;border:1px solid rgba(0,247,255,.12);padding:8px 12px;border-radius:8px;color:#bff;cursor:pointer}
+  .sys-btn{border:1px solid rgba(255,120,80,.12)}
+  .small{padding:6px 8px;font-size:13px}
+
+  .board-card{width:620px;height:540px;background:linear-gradient(180deg,#071226 0%, #021018 100%);border-radius:20px;padding:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 20px 60px rgba(0,0,0,.7)}
+  .grid{display:grid;grid-template-columns:repeat(3,150px);grid-template-rows:repeat(3,150px);gap:12px}
+  .cell{width:150px;height:150px;background:linear-gradient(180deg,#041623,#001018);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:84px;color:#bff;padding:6px;cursor:pointer;user-select:none;box-shadow:0 6px 18px rgba(0,0,0,.6), inset 0 0 20px rgba(0,247,255,.02)}
+  .cell.x{color:#ffad5e}
+  .cell.o{color:#7ef0ff}
+  .cell.disabled{cursor:default;opacity:.85}
+
+  .assistant-panel{position:fixed;left:18px;bottom:18px;width:360px;background:linear-gradient(180deg,#021b25,#042b35);border-radius:14px;padding:12px;color:#dff;box-shadow:0 12px 40px rgba(0,0,0,.6)}
+  .assistant-panel h4{margin:0 0 8px 0}
+  .transcript{background:rgba(255,255,255,0.02);padding:8px;border-radius:8px;height:86px;overflow:auto;font-size:13px}
+  .assistant-controls{display:flex;gap:8px;margin-top:8px}
+  .led{width:12px;height:12px;border-radius:50%;background:#222;box-shadow:0 0 6px rgba(0,0,0,.6)}
+  .led.listening{background:#2df;box-shadow:0 0 8px #2df}
+  .log{margin-top:8px;font-size:12px;color:#9bd}
+
+  .media-preview{margin-top:8px;display:flex;gap:8px;align-items:center}
+  video, canvas{max-width:100%;border-radius:8px;background:#000}
+
+  .winner-popup{position:fixed;left:50%;top:12%;transform:translateX(-50%) scale(.6);background:linear-gradient(90deg,#002b3a,#00384b);color:white;padding:18px 28px;border-radius:14px;box-shadow:0 20px 80px rgba(0,0,0,.6);display:flex;align-items:center;gap:18px;z-index:1200;opacity:0;pointer-events:none}
+  .winner-popup.show{animation:popin .7s forwards}
+  @keyframes popin{to{opacity:1;transform:translateX(-50%) scale(1);} }
+  .winner-name{font-weight:800;font-size:22px;letter-spacing:1px}
+  .confetti{position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:1100}
+  .dot{position:absolute;width:10px;height:10px;border-radius:50%;opacity:0.9;animation:fall 1.2s linear forwards}
+  @keyframes fall{to{transform:translateY(90vh) rotate(360deg);opacity:0}} 
+
+  .bridge-setup{font-size:12px;color:#bfe;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="left-col">
+    <div class="robot-card">
+      <div class="head">
+        <div class="eyes">
+          <div class="eye" id="eyeL"></div>
+          <div class="eye" id="eyeR"></div>
+        </div>
+        <div class="mouth" id="mouth"></div>
+      </div>
+      <div class="status" id="status">Say "Jarvis" to wake. You are X.</div>
+
+      <div class="controls" id="controls">
+        <button class="btn small" id="reset">Reset Game</button>
+        <button class="btn small" id="hint">Hint</button>
+        <button class="btn small" id="voiceToggle">Start Assistant</button>
+        <!-- System control buttons (will call local bridge). -->
+        <button class="btn sys-btn small" data-cmd="shutdown" title="Requires local bridge">Shutdown</button>
+        <button class="btn sys-btn small" data-cmd="restart" title="Requires local bridge">Restart</button>
+        <button class="btn sys-btn small" data-cmd="sleep" title="Requires local bridge">Sleep</button>
+        <button class="btn sys-btn small" data-cmd="lock" title="Requires local bridge">Lock</button>
+        <button class="btn sys-btn small" id="screenshotBtn">Screenshot</button>
+        <button class="btn sys-btn small" id="screenRecordBtn">Start Record</button>
+        <button class="btn sys-btn small" id="cameraBtn">Open Camera</button>
+        <button class="btn sys-btn small" id="takePhotoBtn">Take Photo</button>
+      </div>
+
+      <div class="bridge-setup">System actions require a local bridge at <code>http://localhost:5000/command</code>. See assistant panel for logs.</div>
+    </div>
+
+    <div class="assistant-panel" id="assistantPanel">
+      <h4>Virtual Assistant</h4>
+      <div class="transcript" id="transcript">Transcript will appear here...</div>
+      <div class="assistant-controls">
+        <div id="led" class="led"></div>
+        <button class="btn" id="startBtn">Start</button>
+        <button class="btn" id="stopBtn">Stop</button>
+      </div>
+      <div class="log" id="log">Status: ready</div>
+      <div class="media-preview" id="mediaPreview">
+        <video id="camVideo" autoplay muted playsinline style="width:180px;height:120px;display:none"></video>
+        <canvas id="photoCanvas" width="320" height="240" style="display:none"></canvas>
+        <video id="screenVideo" controls style="width:220px;height:140px;display:none"></video>
+      </div>
+    </div>
+  </div>
+
+  <div class="board-card">
+    <div class="grid" id="grid"></div>
+    <div style="margin-top:14px;color:#9bd;font-size:13px">Jarvis speaks moves and results. Play against the robot (O). Use voice or mouse.</div>
+  </div>
+</div>
+
+<div id="winnerPopup" class="winner-popup"><div class="winner-name" id="winnerName"></div><div id="subText" style="opacity:.9;font-size:13px"></div></div>
+<div id="confetti" class="confetti"></div>
+
+<script>
+(() => {
+  // UI elements
+  const gridEl = document.getElementById('grid');
+  const status = document.getElementById('status');
+  const mouth = document.getElementById('mouth');
+  const eyeL = document.getElementById('eyeL');
+  const eyeR = document.getElementById('eyeR');
+  const winnerPopup = document.getElementById('winnerPopup');
+  const winnerName = document.getElementById('winnerName');
+  const subText = document.getElementById('subText');
+  const confetti = document.getElementById('confetti');
+  const led = document.getElementById('led');
+  const transcriptEl = document.getElementById('transcript');
+  const startBtn = document.getElementById('startBtn');
+  const stopBtn = document.getElementById('stopBtn');
+  const voiceToggle = document.getElementById('voiceToggle');
+  const logEl = document.getElementById('log');
+  const screenshotBtn = document.getElementById('screenshotBtn');
+  const screenRecordBtn = document.getElementById('screenRecordBtn');
+  const cameraBtn = document.getElementById('cameraBtn');
+  const takePhotoBtn = document.getElementById('takePhotoBtn');
+  const camVideo = document.getElementById('camVideo');
+  const photoCanvas = document.getElementById('photoCanvas');
+  const screenVideo = document.getElementById('screenVideo');
+
+  // game state
+  let board = Array(9).fill(null);
+  let human = 'X';
+  let ai = 'O';
+  let turn = 'human';
+  let gameOver = false;
+
+  // speech
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recognition = null;
+  let listening = false;
+  let autoRestart = false;
+  const wakeWord = 'jarvis';
+  let active = false;
+
+  // media streams
+  let camStream = null;
+  let screenStream = null;
+  let screenRecorder = null;
+  let recordedChunks = [];
+
+  // Local bridge URL (user can change to match installed bridge)
+  const BRIDGE_URL = 'http://localhost:5000/command';
+
+  try { if(SpeechRecognition) recognition = new SpeechRecognition(); else recognition = null; } catch(e) { recognition = null; console.warn('SpeechRecognition ctor failed', e); }
+
+  if(recognition){
+    recognition.continuous = true;
+    recognition.interimResults = false;
+    recognition.lang = 'en-US';
+
+    recognition.onresult = (event) => {
+      try {
+        const text = event.results[event.results.length-1][0].transcript.trim();
+        transcriptEl.innerText = text;
+        log('Heard: ' + text);
+        handleSpoken(text.toLowerCase());
+      } catch(err){ console.warn('onresult error', err); log('onresult error: '+ err.message); }
+    };
+
+    recognition.onstart = ()=>{
+      listening = true; led.classList.add('listening'); status.innerText='Assistant: listening...'; voiceToggle.innerText = 'Stop Assistant'; log('Recognition started'); };
+    recognition.onend = ()=>{ listening = false; led.classList.remove('listening'); status.innerText = active ? 'Assistant paused' : 'Say "Jarvis" to wake.'; log('Recognition ended'); if(autoRestart){ setTimeout(()=>{ try{ recognition.start(); log('Recognition restarted'); }catch(err){ console.warn('rec restart error', err); popupMessage('Microphone restart failed'); autoRestart = false; voiceToggle.innerText = 'Start Assistant'; log('Restart failed: '+(err && err.message)); } }, 300); } else { voiceToggle.innerText = 'Start Assistant'; } };
+    recognition.onerror = (e)=>{ try{ const errName = (e && e.error) ? e.error : (e && e.message) ? e.message : JSON.stringify(e); console.warn('rec error', errName, e); log('rec error: ' + errName); if(errName === 'no-speech'){ popupMessage('No speech detected. Please speak louder.'); } else if(errName === 'not-allowed' || errName === 'service-not-allowed' || errName === 'permission-denied'){ popupMessage('Microphone permission denied. Allow microphone and try again.'); autoRestart = false; try{ recognition.stop(); }catch(_){ } } else if(errName === 'network' || errName === 'network error'){ popupMessage('Network error in speech recognition.'); } else { popupMessage('Speech recognition error: ' + errName); } }catch(inner){ console.error('error handling recognition.onerror', inner); } };
+  } else { log('SpeechRecognition not supported in this browser'); transcriptEl.innerText = 'SpeechRecognition not supported'; }
+
+  // create board cells
+  for(let i=0;i<9;i++){ const c = document.createElement('div'); c.className='cell'; c.dataset.index = i; c.addEventListener('click', onCellClick); gridEl.appendChild(c); }
+
+  // attach handlers
+  document.getElementById('reset').onclick = reset;
+  document.getElementById('hint').onclick = ()=>{ if(gameOver) return; const best = bestMove(board, ai); if(best>=0) flashCell(best); say('Hint: consider ' + humanReadablePos(best)); };
+  startBtn.onclick = startRecognition; stopBtn.onclick = stopRecognition; voiceToggle.onclick = ()=>{ if(!recognition) return alert('SpeechRecognition not supported in this browser'); if(!listening) startRecognition(); else stopRecognition(); };
+
+  // system buttons
+  document.querySelectorAll('[data-cmd]').forEach(b=>{ b.addEventListener('click', ()=>{ const cmd = b.dataset.cmd; confirmAndSendSystem(cmd); }); });
+  screenshotBtn.onclick = takeScreenshot;
+  cameraBtn.onclick = toggleCamera;
+  takePhotoBtn.onclick = takePhoto;
+  screenRecordBtn.onclick = toggleScreenRecord;
+
+  // --- voice handling ---
+  function startRecognition(){ if(!recognition) return alert('SpeechRecognition not available'); try{ recognition.start(); autoRestart = true; log('startRecognition called'); }catch(err){ console.error('start error', err); popupMessage('Cannot start microphone: ' + (err && err.message ? err.message : err)); autoRestart = false; } }
+  function stopRecognition(){ if(!recognition) return; try{ autoRestart = false; recognition.stop(); voiceToggle.innerText = 'Start Assistant'; log('stopRecognition called'); }catch(err){ console.warn('stop err', err); popupMessage('Error stopping recognition'); } }
+
+  function handleSpoken(raw){ try{ const txt = raw.toLowerCase(); if(!active){ if(txt.includes(wakeWord)){ active = true; popupMessage('Listening...'); say('Yes? I am listening.'); return; } else { log('Ignored (no wake word)'); return; } }
+    if(txt.includes('time')){ const now = new Date(); say('The time is ' + now.toLocaleTimeString()); return; }
+    if(txt.startsWith('how to') || txt.includes('how do i') || txt.includes('how to make')){ const q = txt.replace('how to','').trim(); if(q.length>0){ say('Searching how to ' + q); window.open('https://www.google.com/search?q=how+to+' + encodeURIComponent(q), '_blank'); } else { say('What would you like to learn how to do?'); } return; }
+    if(txt.includes('shutdown') || txt.includes('shut down')){ say('Attempting to request shutdown.'); confirmAndSendSystem('shutdown'); return; }
+    if(txt.includes('restart') || txt.includes('reboot')){ say('Attempting restart.'); confirmAndSendSystem('restart'); return; }
+    if(txt.includes('sleep') || txt.includes('hibernate')){ say('Attempting sleep mode.'); confirmAndSendSystem('sleep'); return; }
+    if(txt.includes('lock')){ say('Attempting to lock screen.'); confirmAndSendSystem('lock'); return; }
+    const placeMatch = txt.match(/(place|put|set)?\s*(x|o)?\s*(top|middle|bottom)\s*(left|center|right)/);
+    if(placeMatch){ const row = placeMatch[3]; const col = placeMatch[4]; const idx = posToIndex(row,col); voicePlace(idx); return; }
+    const numMatch = txt.match(/place\s*(\d)/);
+    if(numMatch){ const n = parseInt(numMatch[1],10)-1; voicePlace(n); return; }
+    if(txt.includes('play game') || txt.includes('start game') || txt.includes('tic tac toe')){ reset(); say('Starting a new Tic Tac Toe game. You start first.'); return; }
+    if(txt.startsWith('ask') || txt.startsWith('what is') || txt.startsWith('who is') || txt.includes('search')){ say('I will open a web search for that.'); window.open('https://www.google.com/search?q=' + encodeURIComponent(txt), '_blank'); return; }
+    if(txt.includes('stop listening') || txt.includes('thank you') || txt.includes('bye')){ active = false; say('Going to sleep. Call me by saying "Jarvis".'); popupMessage('Sleeping'); return; }
+    say('I heard: ' + raw + '. I can search the web for that.'); window.open('https://www.google.com/search?q=' + encodeURIComponent(raw), '_blank'); }catch(err){ console.error('handleSpoken error', err); log('handleSpoken error: '+(err && err.message)); } }
+
+  function voicePlace(idx){ try{ if(gameOver){ say('The game is over. Say start game to play again.'); return; } if(idx<0||idx>8 || Number.isNaN(idx)){ say('I could not understand the position.'); return; } if(board[idx]){ say('That cell is already taken.'); return; } if(turn !== 'human'){ say('Wait your turn.'); return; } place(idx, human); say('Placed X on ' + humanReadablePos(idx)); if(checkWin(board, human)) return endGame('You'); if(isFull(board)) return endGame('Draw'); turn='ai'; status.innerText='Jarvis is thinking...'; setTimeout(()=>{ const move = bestMove(board, ai); place(move,ai); say('I place O on ' + humanReadablePos(move)); if(checkWin(board,ai)) return endGame('Jarvis'); if(isFull(board)) return endGame('Draw'); turn='human'; status.innerText='Your turn'; },700); }catch(err){ console.error('voicePlace error', err); log('voicePlace error: '+(err && err.message)); } }
+
+  // system control: confirm then call bridge
+  function confirmAndSendSystem(cmd){ const should = confirm('Confirm system action: ' + cmd + '? This will call a local bridge at ' + BRIDGE_URL + '. Make sure you trust and run the local bridge. Proceed?'); if(!should) return; sendSystemCommand(cmd); }
+
+  async function sendSystemCommand(cmd){ try{ log('Sending system command: '+cmd); const res = await fetch(BRIDGE_URL, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({cmd}) }); if(!res.ok){ const txt = await res.text(); popupMessage('Bridge error: ' + res.status + ' ' + res.statusText); log('Bridge responded non-OK: ' + res.status + ' ' + txt); say('Bridge error: ' + res.statusText); return; } const data = await res.json().catch(()=>({status:res.statusText})); popupMessage('Bridge: ' + (data.status || JSON.stringify(data))); say('Bridge response: ' + (data.status || 'ok')); log('Bridge OK: '+ JSON.stringify(data)); }catch(err){ console.warn('bridge error', err); popupMessage('Bridge not found or CORS blocked. See console for details.'); say('Local bridge not found or blocked. I cannot perform that action from the browser.'); log('Bridge error: '+(err && err.message)); } }
+
+  // screenshot (page capture using html2canvas-like approach) — we will try to use the Screen Capture API for a true screenshot when allowed
+  async function takeScreenshot(){ try{
+    // Preferred: ask the user to share the screen (getDisplayMedia) for a full screenshot
+    const stream = await navigator.mediaDevices.getDisplayMedia({video:true});
+    const track = stream.getVideoTracks()[0];
+    const image = await captureTrackFrame(track);
+    track.stop();
+    downloadDataUrl(image, 'screenshot.png');
+    say('Screenshot captured.');
+  }catch(err){ console.warn('screenshot error', err); popupMessage('Screenshot failed: ' + (err && err.message)); say('Screenshot failed or permission denied.'); } }
+
+  function captureTrackFrame(track){ return new Promise((resolve,reject)=>{
+    try{
+      const imageCapture = new ImageCapture(track);
+      imageCapture.grabFrame().then(bitmap=>{
+        const canvas = document.createElement('canvas'); canvas.width = bitmap.width; canvas.height = bitmap.height; const ctx = canvas.getContext('2d'); ctx.drawImage(bitmap,0,0); resolve(canvas.toDataURL('image/png')); }).catch(err=>{
+          // fallback: draw to video
+          reject(err);
+        });
+    }catch(err){ reject(err); }
+  }); }
+
+  function downloadDataUrl(dataUrl, filename){ const a = document.createElement('a'); a.href = dataUrl; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); }
+
+  // camera handling
+  async function toggleCamera(){ try{ if(camStream){ // stop
+      camStream.getTracks().forEach(t=>t.stop()); camStream=null; camVideo.style.display='none'; say('Camera closed.'); return; }
+    camStream = await navigator.mediaDevices.getUserMedia({video:true,audio:false}); camVideo.srcObject = camStream; camVideo.style.display='block'; say('Camera opened.'); }catch(err){ console.warn('camera error', err); popupMessage('Camera error: ' + (err && err.message)); say('Cannot access camera. Check permissions.'); } }
+
+  function takePhoto(){ try{ if(!camStream){ popupMessage('Camera not opened'); say('Please open the camera first.'); return; } const videoTrack = camStream.getVideoTracks()[0]; const w = camVideo.videoWidth || 320; const h = camVideo.videoHeight || 240; photoCanvas.width = w; photoCanvas.height = h; const ctx = photoCanvas.getContext('2d'); ctx.drawImage(camVideo,0,0,w,h); const data = photoCanvas.toDataURL('image/png'); downloadDataUrl(data, 'photo.png'); say('Photo taken.'); photoCanvas.style.display='block'; setTimeout(()=>photoCanvas.style.display='none', 2500); }catch(err){ console.warn('takePhoto error', err); popupMessage('Photo failed: ' + (err && err.message)); say('Photo failed.'); } }
+
+  // screen recording
+  async function toggleScreenRecord(){ try{
+    if(screenRecorder && screenRecorder.state === 'recording'){ screenRecorder.stop(); return; }
+    screenStream = await navigator.mediaDevices.getDisplayMedia({video:true, audio:true});
+    recordedChunks = [];
+    screenRecorder = new MediaRecorder(screenStream, {mimeType: 'video/webm; codecs=vp9'});
+    screenRecorder.ondataavailable = e=>{ if(e.data.size>0) recordedChunks.push(e.data); };
+    screenRecorder.onstop = ()=>{ const blob = new Blob(recordedChunks, {type:'video/webm'}); const url = URL.createObjectURL(blob); screenVideo.src = url; screenVideo.style.display='block'; downloadBlob(blob, 'screen_record.webm'); screenStream.getTracks().forEach(t=>t.stop()); screenRecorder = null; screenStream = null; say('Screen recording saved.'); };
+    screenRecorder.start(); say('Screen recording started.'); }
+  catch(err){ console.warn('screenRecord error', err); popupMessage('Screen record failed: ' + (err && err.message)); say('Screen recording failed or permission denied.'); } }
+
+  function downloadBlob(blob, filename){ const a = document.createElement('a'); const url = URL.createObjectURL(blob); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(url); a.remove(); }, 2000); }
+
+  // game functions
+  function onCellClick(e){ try{ if(gameOver) return; const idx = +e.currentTarget.dataset.index; if(board[idx]) return; if(turn !== 'human') return; place(idx,human); animateEyesBlink(); if(checkWin(board,human)) return endGame('You'); if(isFull(board)) return endGame('Draw'); turn='ai'; status.innerText='Jarvis is thinking...'; setTimeout(()=>{ const move = bestMove(board,ai); place(move,ai); say('I place O on ' + humanReadablePos(move)); if(checkWin(board,ai)) return endGame('Jarvis'); if(isFull(board)) return endGame('Draw'); turn='human'; status.innerText='Your turn'; },650 + Math.random()*600); }catch(err){ console.error('onCellClick error', err); log('onCellClick error: '+(err && err.message)); } }
+  function place(i,who){ board[i]=who; const el = gridEl.children[i]; el.innerText = who; el.classList.add(who==='X'?'x':'o'); el.classList.add('disabled'); el.animate([{transform:'scale(.8)'},{transform:'scale(1.06)'},{transform:'scale(1)'}],{duration:180,easing:'ease'}); }
+  function endGame(winner){ gameOver=true; if(winner==='Draw'){ showWinner('Draw','Nobody wins this time.'); say('It is a draw. Good game.'); } else { showWinner(winner, winner==='You' ? 'Champion! You beat Jarvis' : 'Jarvis wins! Better luck next time.'); say(winner==='You' ? 'Congratulations! You win!' : 'I win. Good match.'); } }
+  function showWinner(title,subtitle){ winnerName.innerText = title; subText.innerText = subtitle; winnerPopup.classList.add('show'); for(let i=0;i<28;i++){ const d=document.createElement('div'); d.className='dot'; d.style.left=(Math.random()*100)+'%'; d.style.top=(-Math.random()*20-5)+'%'; d.style.background=randomColor(); d.style.width=(8+Math.random()*10)+'px'; d.style.height=d.style.width; d.style.animationDuration=(1+Math.random()*1.4)+'s'; confetti.appendChild(d); setTimeout(()=>d.remove(),2000); } winnerPopup.animate([{transform:'translateX(-50%) scale(.8)',opacity:0},{transform:'translateX(-50%) scale(1.06)',opacity:1},{transform:'translateX(-50%) scale(1)',opacity:1}],{duration:900,easing:'cubic-bezier(.2,.8,.2,1)'}); }
+  function isFull(b){ return b.every(Boolean); }
+  function checkWin(b,playerSym){ const wins=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]]; return wins.some(([a,b1,c])=> b[a]===playerSym && b[b1]===playerSym && b[c]===playerSym); }
+  function reset(){ board=Array(9).fill(null); turn='human'; gameOver=false; status.innerText='Your turn'; winnerPopup.classList.remove('show'); confetti.innerHTML=''; for(let i=0;i<9;i++){ const el = gridEl.children[i]; el.innerText=''; el.className='cell'; el.classList.remove('x','o','disabled'); } say('Game reset. You start first.'); }
+  function animateEyesBlink(){ [eyeL,eyeR].forEach((e,idx)=>{ e.classList.add('blink'); setTimeout(()=>e.classList.remove('blink'),220 + idx*40); }); }
+  function humanReadablePos(i){ const rows=['top','middle','bottom']; const cols=['left','center','right']; const r=Math.floor(i/3), c=i%3; return cols[c] + ' ' + rows[r]; }
+  function flashCell(i){ const el = gridEl.children[i]; el.animate([{boxShadow:'0 0 0px rgba(255,255,255,0)'},{boxShadow:'0 0 30px rgba(0,247,255,.8)'},{boxShadow:'0 0 0px rgba(255,255,255,0)'}],{duration:900}); }
+  function randomColor(){ const palette=['#ff3b3b','#ffd43b','#3bffb5','#46c0ff','#c77bff']; return palette[Math.floor(Math.random()*palette.length)]; }
+
+  // minimax
+  function bestMove(bd, playerSym){ if(bd.every(v=>v===null)) return 4; function minimax(nb, current){ if(checkWin(nb,ai)) return {score:1}; if(checkWin(nb,human)) return {score:-1}; if(isFull(nb)) return {score:0}; const moves=[]; for(let i=0;i<9;i++){ if(nb[i]===null){ const copy=nb.slice(); copy[i]=current; const result = minimax(copy, current===ai?human:ai); moves.push({index:i, score: result.score}); }} let bestMove=null; if(current===ai){ let bestScore=-Infinity; for(const m of moves) if(m.score>bestScore){bestScore=m.score;bestMove=m;} return bestMove; } else { let bestScore=Infinity; for(const m of moves) if(m.score<bestScore){bestScore=m.score;bestMove=m;} return bestMove; } } const choice = minimax(bd.slice(), playerSym); return choice ? choice.index : -1; }
+
+  function posToIndex(row,col){ const r = row.includes('top')?0:row.includes('middle')?1:2; const c = col.includes('left')?0:col.includes('center')?1:2; return r*3 + c; }
+
+  // logger
+  function log(msg){ try{ logEl.innerText = msg; console.log('[Jarvis] '+msg); }catch(e){} }
+
+  // speech output  function say(text){ try{ mouth.classList.add('talk'); status.innerText='Jarvis: '+text; const u = new SpeechSynthesisUtterance(text); u.rate=1.02; u.pitch=1.0; u.onend=()=>{ mouth.classList.remove('talk'); if(!gameOver) status.innerText = (turn==='human')? 'Your turn' : 'Jarvis is thinking...'; }; speechSynthesis.cancel(); speechSynthesis.speak(u); }catch(err){ console.warn('speak error', err); mouth.classList.remove('talk'); log('speak error: '+(err && err.message)); } }
+  function popupMessage(txt){ try{ const el = document.getElementById('winnerPopup'); document.getElementById('winnerName').innerText = txt; document.getElementById('subText').innerText = ''; el.classList.add('show'); setTimeout(()=>el.classList.remove('show'),1400); log('popup: '+txt); }catch(err){ console.warn('popupMessage error', err); } }
+
+  // helpers for capturing frames (for screenshot)
+  async function captureTrackFrame(track){ return new Promise((resolve,reject)=>{ try{ const imageCapture = new ImageCapture(track); imageCapture.grabFrame().then(bitmap=>{ const canvas = document.createElement('canvas'); canvas.width = bitmap.width; canvas.height = bitmap.height; const ctx = canvas.getContext('2d'); ctx.drawImage(bitmap,0,0); resolve(canvas.toDataURL('image/png')); }).catch(err=>{ reject(err); }); }catch(err){ reject(err); } }); }
+
+  // initial greeting
+  setTimeout(()=>{ say("Hello. I'm Jarvis. Say 'Jarvis' to wake me. You play as X. Say 'play game' to start."); },700);
+
+})();
+</script>
+</body>
+</html>
